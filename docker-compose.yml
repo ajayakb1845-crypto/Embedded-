@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: freshveg_postgres
+    environment:
+      POSTGRES_USER: freshveg_user
+      POSTGRES_PASSWORD: freshveg_password
+      POSTGRES_DB: freshveg_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - freshveg_network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: freshveg_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - freshveg_network
+
+  # Backend API Server
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: freshveg_backend
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://freshveg_user:freshveg_password@postgres:5432/freshveg_db
+      JWT_SECRET: your_jwt_secret_key_here
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "5000:5000"
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - freshveg_network
+
+  # Frontend Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: freshveg_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      REACT_APP_API_URL: http://localhost:5000/api
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    networks:
+      - freshveg_network
+
+  # Admin Dashboard
+  admin:
+    build:
+      context: ./admin-dashboard
+      dockerfile: Dockerfile
+    container_name: freshveg_admin
+    ports:
+      - "3001:3001"
+    environment:
+      REACT_APP_API_URL: http://localhost:5000/api
+    depends_on:
+      - backend
+    networks:
+      - freshveg_network
+
+volumes:
+  postgres_data:
+
+networks:
+  freshveg_network:
+    driver: bridge
